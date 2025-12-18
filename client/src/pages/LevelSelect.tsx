@@ -1,21 +1,49 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { levels } from "@/lib/levels";
-import { getProgress } from "@/lib/persistence";
+import { getProgress, getFreePlayMode, setFreePlayMode } from "@/lib/persistence";
 import { getDailyLevelId } from "@/lib/dailyChallenge";
-import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trophy, Info, Lock, Star, Calendar } from "lucide-react";
+import { Trophy, Info, Lock, Star, Calendar, Unlock, AlertTriangle } from "lucide-react";
 import { HelpModal } from "@/components/ui/HelpModal";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Label } from "@/components/ui/label";
 
 export default function LevelSelect() {
   const [, setLocation] = useLocation();
   const [showHelp, setShowHelp] = useState(false);
+  const [freePlay, setFreePlay] = useState(getFreePlayMode());
+  const [showFreePlayWarning, setShowFreePlayWarning] = useState(false);
   
   const progress = getProgress();
   const completedCount = Object.values(progress).filter(p => p.completed).length;
   const perfectCount = Object.values(progress).filter(p => p.perfect).length;
-  const dailyId = getDailyLevelId();
+  
+  const handleFreePlayToggle = (checked: boolean) => {
+    if (checked) {
+      setShowFreePlayWarning(true);
+    } else {
+      setFreePlay(false);
+      setFreePlayMode(false);
+    }
+  };
+
+  const confirmFreePlay = () => {
+    setFreePlay(true);
+    setFreePlayMode(true);
+    setShowFreePlayWarning(false);
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -37,7 +65,7 @@ export default function LevelSelect() {
             </Button>
           </div>
           
-          <div className="flex gap-4">
+          <div className="flex gap-4 mb-4">
             <div className="flex items-center gap-3 bg-white/10 p-3 rounded-xl backdrop-blur-sm flex-1">
               <div className="bg-white/20 p-2 rounded-lg">
                 <Trophy className="h-5 w-5 text-yellow-300" />
@@ -57,6 +85,19 @@ export default function LevelSelect() {
                 <p className="text-xl font-bold">{perfectCount}</p>
               </div>
             </div>
+          </div>
+
+          <div className="flex items-center space-x-2 bg-white/10 p-2 rounded-lg backdrop-blur-sm w-fit">
+            <Switch 
+              id="free-play-mode" 
+              checked={freePlay}
+              onCheckedChange={handleFreePlayToggle}
+              className="data-[state=checked]:bg-green-400"
+            />
+            <Label htmlFor="free-play-mode" className="text-white text-sm font-medium cursor-pointer flex items-center gap-2">
+              {freePlay ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3 opacity-70" />}
+              Free Play Mode
+            </Label>
           </div>
         </div>
       </div>
@@ -83,15 +124,26 @@ export default function LevelSelect() {
 
         <ScrollArea className="flex-1 bg-card shadow-2xl border border-white/10 rounded-3xl">
           <div className="p-6">
-            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Campaign</h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Campaign</h3>
+              {freePlay && (
+                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full border border-green-200">
+                  Sandbox Active
+                </span>
+              )}
+            </div>
+            
             <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-3">
               {levels.map((level) => {
                 const levelProgress = progress[level.id];
                 const isCompleted = levelProgress?.completed;
                 const isPerfect = levelProgress?.perfect;
                 
-                // Unlock logic: Level 1 always unlocked, others if previous completed
-                const isUnlocked = level.id === 1 || progress[level.id - 1]?.completed;
+                // Unlock logic: 
+                // 1. Level 1 always unlocked
+                // 2. Unlocked if previous completed
+                // 3. Unlocked if Free Play is active
+                const isUnlocked = level.id === 1 || progress[level.id - 1]?.completed || freePlay;
 
                 return (
                   <button
@@ -125,6 +177,26 @@ export default function LevelSelect() {
       </div>
 
       <HelpModal open={showHelp} onOpenChange={setShowHelp} />
+
+      <AlertDialog open={showFreePlayWarning} onOpenChange={setShowFreePlayWarning}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Enable Free Play Mode?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will unlock all 250 levels immediately. You might skip the intended difficulty curve and learning process.
+              <br /><br />
+              Progress will still be saved normally.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmFreePlay}>Enable Sandbox</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -10,13 +10,12 @@ export interface GameProgress {
 }
 
 const STORAGE_KEY = 'slidequest_progress_v1';
+const FREE_PLAY_KEY = 'slidequest_free_play';
 
 export const saveProgress = (levelId: number, moves: number, minMoves: number) => {
   const current = getProgress();
   const existing = current[levelId];
   
-  // Only overwrite if better score or not previously completed
-  // Actually, we usually want to keep the *best* score (lowest moves)
   if (existing && existing.moves <= moves) {
     return; 
   }
@@ -45,4 +44,17 @@ export const getProgress = (): GameProgress => {
 export const getLevelProgress = (levelId: number): LevelProgress | null => {
   const progress = getProgress();
   return progress[levelId] || null;
+};
+
+export const setFreePlayMode = (enabled: boolean) => {
+  localStorage.setItem(FREE_PLAY_KEY, JSON.stringify(enabled));
+};
+
+export const getFreePlayMode = (): boolean => {
+  try {
+    const saved = localStorage.getItem(FREE_PLAY_KEY);
+    return saved ? JSON.parse(saved) : false;
+  } catch {
+    return false;
+  }
 };

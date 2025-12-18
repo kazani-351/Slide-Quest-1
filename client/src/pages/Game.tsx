@@ -16,7 +16,8 @@ import {
   Share2,
   Trophy,
   ChevronRight,
-  Star
+  Star,
+  Unlock
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -61,6 +62,24 @@ export default function Game() {
     }
   }, []);
 
+  // Deep Link Toast Logic
+  useEffect(() => {
+    // Check if this level is technically "locked" but accessed directly
+    // This is a naive check (assuming no Free Play mode check here for simplicity, or we can import it)
+    // But mostly we just want to welcome them if they deep linked.
+    if (!isDaily && levelId > 1) {
+      const prevProgress = getLevelProgress(levelId - 1);
+      if (!prevProgress?.completed) {
+         // This level was accessed out of order (Deep Link)
+         toast({
+           title: "Level Unlocked via Link 🔓",
+           description: "You've bypassed the lock to play this level directly.",
+           duration: 4000,
+         });
+      }
+    }
+  }, [levelId, isDaily, toast]);
+
   const toggleTheme = () => {
     if (theme === 'light') {
       setTheme('dark');
@@ -89,11 +108,11 @@ export default function Game() {
   };
 
   const handleShare = () => {
-    const text = `I solved Level ${levelId} ${isDaily ? '(Daily) ' : ''}on SlideQuest in ${moves} moves${isPerfect ? ' (Perfect!)' : ''}. 🧩\n\nPlay now: ${window.location.origin}`;
+    const text = `I solved Level ${levelId} ${isDaily ? '(Daily) ' : ''}on SlideQuest in ${moves} moves${isPerfect ? ' (Perfect!)' : ''}. 🧩\n\nPlay now: ${window.location.origin}/level/${levelId}`;
     navigator.clipboard.writeText(text);
     toast({
       title: "Copied to clipboard",
-      description: "Share your score on Farcaster!",
+      description: "Share your score with a direct link!",
     });
   };
 
