@@ -4,6 +4,7 @@ import { Board } from "@/components/game/Board";
 import { getLevel, levels } from "@/lib/levels";
 import { getLevelProgress, saveProgress } from "@/lib/persistence";
 import { getDailyLevelId } from "@/lib/dailyChallenge";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { HelpModal } from "@/components/ui/HelpModal";
 import { 
@@ -90,13 +91,27 @@ export default function Game() {
     }
   };
 
-  const handleWin = () => {
+  const handleWin = async () => {
     if (isWon) return;
     setIsWon(true);
     
     const perfect = moves <= level.minMoves;
     setIsPerfect(perfect);
     saveProgress(levelId, moves, level.minMoves);
+
+    // Optional: submit score to global leaderboard (non-blocking)
+    const playerName = localStorage.getItem('slidequest_player_name') || 'Anonymous';
+    api.submitScore(levelId, playerName, moves, perfect).catch(err => {
+      console.log('Failed to submit score (optional):', err);
+    });
+
+    // Optional: track daily challenge stats (non-blocking)
+    if (isDaily) {
+      const today = new Date().toISOString().split('T')[0];
+      api.completeDailyChallenge(today, levelId, perfect).catch(err => {
+        console.log('Failed to update daily stats (optional):', err);
+      });
+    }
 
     toast({
       title: perfect ? "Perfect Run! 🌟" : "Level Complete! 🎉",
