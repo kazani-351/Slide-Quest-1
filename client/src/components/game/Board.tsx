@@ -2,16 +2,15 @@ import { useState, useEffect, useRef } from "react";
 import { Block, GRID_SIZE, isColliding, hasWon } from "@/lib/gameLogic";
 import { BlockComponent } from "./Block";
 import confetti from "canvas-confetti";
-import { Button } from "@/components/ui/button";
-import { RotateCcw, ArrowRight } from "lucide-react";
 
 interface BoardProps {
   initialBlocks: Block[];
   onWin: () => void;
   onMove: () => void;
+  isInteractable?: boolean;
 }
 
-export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
+export function Board({ initialBlocks, onWin, onMove, isInteractable = true }: BoardProps) {
   const [blocks, setBlocks] = useState<Block[]>(initialBlocks);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState(0);
@@ -23,9 +22,15 @@ export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
   useEffect(() => {
     if (!containerRef.current) return;
     
+    // Initial size
+    setContainerSize(containerRef.current.clientWidth);
+
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        setContainerSize(entry.contentRect.width);
+        // Use requestAnimationFrame to avoid "ResizeObserver loop limit exceeded"
+        requestAnimationFrame(() => {
+           setContainerSize(entry.contentRect.width);
+        });
       }
     });
 
@@ -39,6 +44,8 @@ export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
   const cellSize = containerSize > 0 ? (containerSize - (GRID_SIZE - 1) * gap) / GRID_SIZE : 0;
 
   const handleDragEnd = (id: number, newX: number, newY: number) => {
+    if (!isInteractable) return;
+
     const block = blocks.find(b => b.id === id);
     if (!block) return;
 
@@ -51,12 +58,9 @@ export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
     const currentPos = isHorizontal ? block.x : block.y;
     const targetPos = isHorizontal ? targetX : targetY;
     
-    // We need to check collision for every step from current to target
-    // If collision, stop at the last valid position
     const step = targetPos > currentPos ? 1 : -1;
     let actualPos = currentPos;
     
-    // Simple iterative check
     if (currentPos !== targetPos) {
       for (let p = currentPos + step; step > 0 ? p <= targetPos : p >= targetPos; p += step) {
         const testBlock = { 
@@ -83,10 +87,11 @@ export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
 
       if (hasWon(newBlocks)) {
         confetti({
-          particleCount: 100,
-          spread: 70,
+          particleCount: 150,
+          spread: 80,
           origin: { y: 0.6 },
-          colors: ['#855DCD', '#ffffff', '#FFD700'] // Farcaster colors + Gold
+          colors: ['#855DCD', '#ffffff', '#FFD700'],
+          disableForReducedMotion: true
         });
         onWin();
       }
@@ -94,18 +99,18 @@ export function Board({ initialBlocks, onWin, onMove }: BoardProps) {
   };
 
   const canMove = (id: number, delta: number) => {
-    // This is used for visual feedback, but we do logic in dragEnd for now
     return true;
   };
 
   return (
     <div 
       ref={containerRef}
-      className="relative w-full aspect-square bg-card/50 rounded-xl border-4 border-primary/20 p-1 shadow-inner backdrop-blur-sm"
+      className="relative w-full aspect-square bg-card/50 rounded-xl border-4 border-primary/20 p-1 shadow-inner backdrop-blur-sm touch-none select-none overflow-hidden"
       style={{ 
         maxWidth: '500px',
         margin: '0 auto',
-        touchAction: 'none' // Prevent scrolling while playing
+        // Enforce rigid layout
+        contain: 'paint layout'
       }}
     >
       {/* Grid Lines for visual guidance */}

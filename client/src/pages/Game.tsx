@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { Board } from "@/components/game/Board";
 import { getLevel, levels } from "@/lib/levels";
+import { getLevelProgress, saveProgress } from "@/lib/persistence";
+import { getDailyLevelId } from "@/lib/dailyChallenge";
 import { Button } from "@/components/ui/button";
 import { HelpModal } from "@/components/ui/HelpModal";
 import { 
@@ -11,9 +13,10 @@ import {
   HelpCircle, 
   Moon, 
   Sun,
-  Menu,
+  Share2,
   Trophy,
-  ChevronRight
+  ChevronRight,
+  Star
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -25,17 +28,30 @@ import {
 
 export default function Game() {
   const [match, params] = useRoute("/level/:id");
+  const [dailyMatch] = useRoute("/daily");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   
-  const levelId = parseInt(params?.id || "1");
+  // Determine Level ID
+  let levelId = 1;
+  let isDaily = false;
+
+  if (dailyMatch) {
+    levelId = getDailyLevelId();
+    isDaily = true;
+  } else {
+    levelId = parseInt(params?.id || "1");
+  }
+
   const level = getLevel(levelId);
+  const savedProgress = getLevelProgress(levelId);
   
   const [moves, setMoves] = useState(0);
   const [key, setKey] = useState(0); // To force reset board
   const [isWon, setIsWon] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [theme, setTheme] = useState<'light'|'dark'>('light');
+  const [isPerfect, setIsPerfect] = useState(false);
 
   // Handle Theme
   useEffect(() => {
@@ -58,15 +74,33 @@ export default function Game() {
   const handleWin = () => {
     if (isWon) return;
     setIsWon(true);
+    
+    const perfect = moves <= level.minMoves;
+    setIsPerfect(perfect);
+    saveProgress(levelId, moves, level.minMoves);
+
     toast({
-      title: "Level Complete! 🎉",
-      description: `You solved it in ${moves} moves.`,
+      title: perfect ? "Perfect Run! 🌟" : "Level Complete! 🎉",
+      description: perfect 
+        ? `Solved in ${moves} moves (Optimal!).` 
+        : `Solved in ${moves} moves. Optimal: ${level.minMoves}`,
       duration: 3000,
     });
   };
 
+  const handleShare = () => {
+    const text = `I solved Level ${levelId} ${isDaily ? '(Daily) ' : ''}on SlideQuest in ${moves} moves${isPerfect ? ' (Perfect!)' : ''}. 🧩\n\nPlay now: ${window.location.origin}`;
+    navigator.clipboard.writeText(text);
+    toast({
+      title: "Copied to clipboard",
+      description: "Share your score on Farcaster!",
+    });
+  };
+
   const nextLevel = () => {
-    if (levelId < levels.length) {
+    if (isDaily) {
+      setLocation('/'); // Back to home if daily
+    } else if (levelId < levels.length) {
       setLocation(`/level/${levelId + 1}`);
       resetLevel();
     } else {
@@ -78,16 +112,8 @@ export default function Game() {
     setKey(prev => prev + 1);
     setMoves(0);
     setIsWon(false);
+    setIsPerfect(false);
   };
-
-  // Persist progress (Mock)
-  useEffect(() => {
-    if (isWon) {
-      const saved = JSON.parse(localStorage.getItem('slidequest_progress') || '{}');
-      saved[levelId] = { moves, completed: true };
-      localStorage.setItem('slidequest_progress', JSON.stringify(saved));
-    }
-  }, [isWon]);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col items-center p-4">
@@ -98,7 +124,12 @@ export default function Game() {
         </Button>
         
         <div className="text-center">
-          <h1 className="font-display font-bold text-xl tracking-tight">LEVEL {levelId}</h1>
+          <div className="flex items-center gap-2 justify-center">
+            <h1 className="font-display font-bold text-xl tracking-tight">
+              {isDaily ? 'DAILY CHALLENGE' : `LEVEL ${levelId}`}
+            </h1>
+            {isDaily && <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />}
+          </div>
           <p className="text-xs text-muted-foreground font-medium tracking-widest uppercase">{level.difficulty}</p>
         </div>
 
@@ -132,7 +163,12 @@ export default function Game() {
         
         <div className="flex flex-col items-end">
           <span className="text-[10px] uppercase text-muted-foreground font-bold tracking-wider">Best</span>
-          <span className="text-xl font-mono font-bold text-muted-foreground">--</span>
+          <div className="flex items-center gap-1">
+            <span className="text-xl font-mono font-bold text-muted-foreground">
+              {savedProgress ? savedProgress.moves : '--'}
+            </span>
+            {savedProgress?.perfect && <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />}
+          </div>
         </div>
       </div>
 
@@ -143,28 +179,39 @@ export default function Game() {
           initialBlocks={level.blocks}
           onWin={handleWin}
           onMove={() => setMoves(m => m + 1)}
+          isInteractable={!isWon}
         />
       </div>
 
       {/* Controls */}
       <div className="w-full max-w-lg mt-8 flex gap-4">
-        <Button 
-          variant="outline" 
-          className="flex-1 h-12 text-base font-semibold border-primary/20 hover:bg-primary/5 hover:text-primary transition-colors"
-          onClick={resetLevel}
-        >
-          <RotateCcw className="mr-2 h-4 w-4" />
-          Reset
-        </Button>
-        
-        {isWon && (
+        {!isWon ? (
           <Button 
-            className="flex-1 h-12 text-base font-semibold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20 animate-in fade-in zoom-in duration-300"
-            onClick={nextLevel}
+            variant="outline" 
+            className="flex-1 h-12 text-base font-semibold border-primary/20 hover:bg-primary/5 hover:text-primary transition-colors"
+            onClick={resetLevel}
           >
-            Next Level
-            <ChevronRight className="ml-2 h-4 w-4" />
+            <RotateCcw className="mr-2 h-4 w-4" />
+            Reset
           </Button>
+        ) : (
+          <>
+            <Button 
+              variant="outline"
+              className="flex-1 h-12 text-base font-semibold border-primary/20"
+              onClick={handleShare}
+            >
+              <Share2 className="mr-2 h-4 w-4" />
+              Share
+            </Button>
+            <Button 
+              className="flex-1 h-12 text-base font-semibold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20 animate-in fade-in zoom-in duration-300"
+              onClick={nextLevel}
+            >
+              {isDaily ? 'Done' : 'Next Level'}
+              <ChevronRight className="ml-2 h-4 w-4" />
+            </Button>
+          </>
         )}
       </div>
 

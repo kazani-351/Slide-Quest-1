@@ -1,18 +1,21 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { levels } from "@/lib/levels";
+import { getProgress } from "@/lib/persistence";
+import { getDailyLevelId } from "@/lib/dailyChallenge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trophy, Play, Info, Lock } from "lucide-react";
+import { Trophy, Info, Lock, Star, Calendar } from "lucide-react";
 import { HelpModal } from "@/components/ui/HelpModal";
 
 export default function LevelSelect() {
   const [, setLocation] = useLocation();
   const [showHelp, setShowHelp] = useState(false);
   
-  // Mock progress
-  const progress = JSON.parse(localStorage.getItem('slidequest_progress') || '{}');
-  const completedCount = Object.keys(progress).length;
+  const progress = getProgress();
+  const completedCount = Object.values(progress).filter(p => p.completed).length;
+  const perfectCount = Object.values(progress).filter(p => p.perfect).length;
+  const dailyId = getDailyLevelId();
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -34,26 +37,60 @@ export default function LevelSelect() {
             </Button>
           </div>
           
-          <div className="flex items-center gap-4">
-            <div className="bg-white/20 p-3 rounded-xl backdrop-blur-sm">
-              <Trophy className="h-6 w-6 text-yellow-300" />
+          <div className="flex gap-4">
+            <div className="flex items-center gap-3 bg-white/10 p-3 rounded-xl backdrop-blur-sm flex-1">
+              <div className="bg-white/20 p-2 rounded-lg">
+                <Trophy className="h-5 w-5 text-yellow-300" />
+              </div>
+              <div>
+                <p className="text-xs text-white/80 font-medium uppercase tracking-wider">Solved</p>
+                <p className="text-xl font-bold">{completedCount} <span className="text-white/50 text-sm">/ {levels.length}</span></p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm text-white/80 font-medium">Progress</p>
-              <p className="text-2xl font-bold">{completedCount} / {levels.length}</p>
+            
+            <div className="flex items-center gap-3 bg-white/10 p-3 rounded-xl backdrop-blur-sm flex-1">
+              <div className="bg-white/20 p-2 rounded-lg">
+                <Star className="h-5 w-5 text-yellow-300 fill-yellow-300" />
+              </div>
+              <div>
+                <p className="text-xs text-white/80 font-medium uppercase tracking-wider">Perfect</p>
+                <p className="text-xl font-bold">{perfectCount}</p>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Level Grid */}
-      <div className="flex-1 -mt-8 px-4 pb-8 z-10">
-        <ScrollArea className="h-[calc(100vh-200px)] rounded-t-3xl bg-card shadow-2xl border-x border-t border-white/10">
+      <div className="flex-1 -mt-8 px-4 pb-8 z-10 flex flex-col gap-4">
+        
+        {/* Daily Challenge Card */}
+        <button 
+          onClick={() => setLocation('/daily')}
+          className="w-full bg-card p-4 rounded-xl shadow-lg border border-primary/20 flex items-center gap-4 hover:scale-[1.02] transition-transform active:scale-[0.98]"
+        >
+          <div className="bg-primary/10 p-3 rounded-full">
+            <Calendar className="h-6 w-6 text-primary" />
+          </div>
+          <div className="text-left flex-1">
+            <h3 className="font-bold text-lg text-foreground">Daily Challenge</h3>
+            <p className="text-sm text-muted-foreground">Solve the puzzle of the day!</p>
+          </div>
+          <div className="bg-secondary p-2 rounded-lg">
+            <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+          </div>
+        </button>
+
+        <ScrollArea className="flex-1 bg-card shadow-2xl border border-white/10 rounded-3xl">
           <div className="p-6">
+            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Campaign</h3>
             <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-3">
               {levels.map((level) => {
-                const isCompleted = progress[level.id]?.completed;
-                // Simple unlock logic: Level 1 is unlocked, others unlock if previous is completed
+                const levelProgress = progress[level.id];
+                const isCompleted = levelProgress?.completed;
+                const isPerfect = levelProgress?.perfect;
+                
+                // Unlock logic: Level 1 always unlocked, others if previous completed
                 const isUnlocked = level.id === 1 || progress[level.id - 1]?.completed;
 
                 return (
@@ -62,16 +99,23 @@ export default function LevelSelect() {
                     disabled={!isUnlocked}
                     onClick={() => setLocation(`/level/${level.id}`)}
                     className={`
-                      aspect-square rounded-xl flex items-center justify-center text-lg font-bold transition-all duration-200
+                      relative aspect-square rounded-xl flex items-center justify-center text-lg font-bold transition-all duration-200
                       ${isCompleted 
                         ? 'bg-primary text-white shadow-lg shadow-primary/20 hover:scale-105' 
                         : isUnlocked 
                           ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80 hover:scale-105'
-                          : 'bg-muted text-muted-foreground opacity-50 cursor-not-allowed'
+                          : 'bg-muted text-muted-foreground opacity-30 cursor-not-allowed'
                       }
                     `}
                   >
                     {isUnlocked ? level.id : <Lock className="h-4 w-4" />}
+                    
+                    {/* Perfect Star Badge */}
+                    {isPerfect && (
+                      <div className="absolute -top-1 -right-1 bg-yellow-400 text-yellow-900 rounded-full p-0.5 shadow-sm border border-white">
+                        <Star className="h-2 w-2 fill-current" />
+                      </div>
+                    )}
                   </button>
                 );
               })}

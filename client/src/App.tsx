@@ -11,6 +11,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={LevelSelect} />
+      <Route path="/daily" component={Game} />
       <Route path="/level/:id" component={Game} />
       <Route component={NotFound} />
     </Switch>
